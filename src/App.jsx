@@ -144,7 +144,7 @@ function App() {
     }
 
     surpriseTimerRef.current = window.setTimeout(() => {
-      window.location.assign('/galaxy_purple%20(4).html')
+      window.location.assign('/galaxia.html')
     }, 1000)
   }
 

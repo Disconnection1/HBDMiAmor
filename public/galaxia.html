@@ -9,63 +9,13 @@
 html,body{width:100%;height:100%;background:#000;overflow:hidden;cursor:none}
 #app,canvas{position:fixed;inset:0;display:block;width:100%!important;height:100%!important}
 #post{position:fixed;inset:0;pointer-events:none;z-index:2}
-/* Pure black fade-in — no visible UI, just a dissolve from black */
 #veil{position:fixed;inset:0;z-index:50;background:#000;pointer-events:none;transition:opacity 4s ease-in-out}
-
-/* Carta (letter) overlay */
-#carta{
-  position:fixed;
-  left:10vw;
-  right:10vw;
-  top:8vh;
-  bottom:8vh;
-  max-width:80vw;
-  max-height:84vh;
-  margin:auto;
-  background:linear-gradient(180deg,#fff8ee,#fff2e0);
-  border-radius:12px;
-  padding:2.2rem 2.6rem;
-  box-shadow:0 24px 60px rgba(0,0,0,0.6);
-  z-index:60;
-  display:flex;
-  flex-direction:column;
-  gap:0.8rem;
-  opacity:0;
-  visibility:hidden;
-  transform:translateY(12px) scale(0.98);
-  transition:opacity .6s ease,transform .6s ease,visibility 0s linear .6s;
-  font-family: Georgia, 'Times New Roman', serif;
-  color:#2b1b12;
-}
-#carta.show{opacity:1;visibility:visible;transform:none;transition-delay:0s}
-#carta .close{position:absolute;right:14px;top:12px;background:transparent;border:none;font-size:1.4rem;cursor:pointer;color:#5a3b2a}
-#carta .content{overflow:auto;padding-right:1rem;line-height:1.7;font-size:clamp(0.95rem,1.6vw,1.1rem)}
-#carta .content p{margin:0 0 1rem 0}
-#carta .signature{margin-top:1.6rem;text-align:right;font-style:italic;font-weight:600}
-
 </style>
 </head>
 <body>
 <div id="app"></div>
 <canvas id="post"></canvas>
 <div id="veil"></div>
-<div id="carta" aria-hidden="true" role="dialog">
-  <button class="close" aria-label="Cerrar carta">✕</button>
-  <div class="content">
-    <p>Querida y siempre amada Nayroby,</p>
-
-    <p>Hoy es un día muy especial, porque cumples un año más de vida. Un año más en el que este mundo tiene la fortuna de contar con una persona tan especial como tú. Te mereces todas las flores del mundo, los abrazos más sinceros y los mejores deseos, porque eres alguien que ilumina la vida de quienes tienen la suerte de conocerte.</p>
-
-    <p>Pensar que ya tienes 17 años y que tienes por delante un mundo lleno de oportunidades me hace inmensamente feliz. Eres una gran persona, y este día se trata solo de ti: de celebrar la maravillosa, amable, dulce, honrada y bellísima persona que eres.</p>
-
-    <p>Estoy muy orgulloso de ti, mi niña hermosa. Sigue siendo quien eres y nunca permitas que nadie cambie esa esencia tan bonita que te caracteriza, porque mereces ser amada exactamente por quien eres, con cada una de tus virtudes, tus sueños y tu forma tan única de ver el mundo.</p>
-
-    <p>Mi amor es solo para ti, y siempre voy a desear que seas inmensamente feliz. Espero que este cumpleaños esté lleno de sonrisas, momentos inolvidables y mucho amor, porque no existe nadie que lo merezca más que tú. Feliz cumpleaños, mi vida.</p>
-
-    <p class="signature">Eres la mujer más hermosa de este mundo y una bellísima persona.<br>Siempre tuyo Sergio.</p>
-  </div>
-</div>
-
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
 'use strict';
@@ -75,7 +25,6 @@ const randN=(s=1)=>{let u,v;do{u=Math.random()}while(!u);do{v=Math.random()}whil
 const lerp=(a,b,t)=>a+(b-a)*t;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 
-// ── Renderer ──
 const renderer=new THREE.WebGLRenderer({antialias:false,powerPreference:'high-performance',preserveDrawingBuffer:true});
 renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));
 renderer.setSize(innerWidth,innerHeight);
@@ -87,28 +36,19 @@ document.getElementById('app').appendChild(renderer.domElement);
 const scene=new THREE.Scene();
 scene.background=new THREE.Color(0x02000a);
 scene.fog=new THREE.FogExp2(0x04000f,0.0000008);
-
 const camera=new THREE.PerspectiveCamera(56,innerWidth/innerHeight,0.5,95000);
 
-// ── Post canvas ──
 const post=document.getElementById('post');
-post.width=innerWidth; post.height=innerHeight;
+post.width=innerWidth;post.height=innerHeight;
 const ctx=post.getContext('2d');
 const off=document.createElement('canvas');
-off.width=Math.floor(innerWidth*0.45);
-off.height=Math.floor(innerHeight*0.45);
+off.width=Math.floor(innerWidth*0.45);off.height=Math.floor(innerHeight*0.45);
 const offCtx=off.getContext('2d');
-// bright-pass buffer: only pixels above a brightness threshold survive here,
-// so bloom blurs/boosts ONLY the brightest stars instead of washing out the whole frame
 const bright=document.createElement('canvas');
-bright.width=off.width; bright.height=off.height;
+bright.width=off.width;bright.height=off.height;
 const brightCtx=bright.getContext('2d');
 
-// ══════════════════════════════════════════════════════
-//  SHADERS
-// ══════════════════════════════════════════════════════
-
-// ── Stars ──
+// ── Star shader ──
 const sVert=`
 attribute float aSize;
 attribute vec3  aColor;
@@ -128,69 +68,62 @@ void main(){
   vec3 p=position;
   float rad=length(p.xz);
 
-  // --- ANIMATION 1: differential arm rotation (inner faster) ---
   float armSpeed=1.0+(aArm-1.5)*0.035;
   float om=(uRot*armSpeed)/(1.0+rad*0.000085);
   p.xz=r2(om)*p.xz;
 
-  // --- ANIMATION 2: radial density wave — ripple sweeping outward ---
-  float wave=sin(rad*0.0028 - uTime*0.55)*0.5+0.5;
+  float wave=sin(rad*0.0028-uTime*0.55)*0.5+0.5;
   float wavePush=wave*18.0*(1.0-clamp(rad/6500.0,0.0,1.0));
   float waveAngle=aTwink*TAU;
   p.x+=cos(waveAngle)*wavePush;
   p.z+=sin(waveAngle)*wavePush*0.49;
 
-  // --- ANIMATION 3: vertical breathing — arms rise and fall gently ---
   float breathe=sin(uTime*0.18+rad*0.0012+aArm*1.05)*12.0;
   p.y+=breathe*(1.0-clamp(rad/5000.0,0.0,1.0));
 
-  // --- ANIMATION 4: arm wobble — each arm sways side to side ---
   float wobble=sin(uTime*0.22+aArm*2.094)*8.0;
   float wAngle=aTwink*TAU+1.5708;
   p.x+=cos(wAngle)*wobble*clamp(rad/1200.0,0.0,1.0);
   p.z+=sin(wAngle)*wobble*0.49*clamp(rad/1200.0,0.0,1.0);
 
-  // --- ANIMATION 5: color pulse wave from center outward ---
-  float colorWave=sin(rad*0.0022 - uTime*0.40 + aArm*1.047)*0.5+0.5;
+  float colorWave=sin(rad*0.0022-uTime*0.40+aArm*1.047)*0.5+0.5;
 
-  // --- ANIMATION 6: random particle flash — stars randomly flare up briefly ---
-  // Each star has its own flash period based on aTwink (random 0-1)
-  float flashPeriod=3.5+aTwink*8.0;           // different period per star
-  float flashPhase=mod(uTime*0.9+aTwink*37.3, flashPeriod);
+  float flashPeriod=3.5+aTwink*8.0;
+  float flashPhase=mod(uTime*0.9+aTwink*37.3,flashPeriod);
   float flash=0.0;
-  if(flashPhase<0.35){                          // short bright flash window
-    flash=sin(flashPhase/0.35*3.14159)*1.0;    // smooth bell curve flash
-    flash*=step(0.72,aTwink)*0.35;              // only ~28% of stars, much dimmer flash
+  if(flashPhase<0.35){
+    flash=sin(flashPhase/0.35*3.14159)*1.0;
+    flash*=step(0.72,aTwink)*0.35;
   }
-  // Flash size boost — flashing stars also grow
   float flashSize=1.0+flash*1.2;
 
-  // --- ANIMATION 7: arm luminosity ripple — brightness rolls down each arm ---
-  float armRipple=sin(rad*0.0018 - uTime*0.28 + aArm*1.047 + aTwink*0.8)*0.5+0.5;
+  float armRipple=sin(rad*0.0018-uTime*0.28+aArm*1.047+aTwink*0.8)*0.5+0.5;
   float armGlow=0.62+armRipple*0.14+flash*0.12;
 
-  // twinkle
   float t1=sin(uTime*1.9*aTwink+aTwink*6.28);
   float t2=sin(uTime*3.3*aTwink*0.6+aArm*2.1);
   float tw=0.88+0.12*(t1*0.65+t2*0.35);
 
-  // Reveal animation
-  float normRad=clamp(rad/6500.0,0.0,1.0);
-  float revealThresh=uReveal*1.3-normRad*0.5;
-  float revealFade=clamp(revealThresh*4.0,0.0,1.0);
+  // uReveal: if 0 (field stars), skip reveal fade — always visible
+  float revealFade=1.0;
+  if(uReveal>=0.0){
+    float normRad=clamp(rad/6500.0,0.0,1.0);
+    float revealThresh=uReveal*1.3-normRad*0.5;
+    revealFade=clamp(revealThresh*4.0,0.0,1.0);
+  }
 
   vec4 mv=modelViewMatrix*vec4(p,1.0);
   vDist=-mv.z;
   float sz=aSize*(3200.0/max(vDist,1.0))*tw*revealFade*flashSize;
   sz=clamp(sz,0.5,28.0);
-  // flash turns star color toward bright pink/white briefly
-  vec3 flashCol=mix(aColor, vec3(1.0,0.7,0.9), flash*0.25);
+  vec3 flashCol=mix(aColor,vec3(1.0,0.7,0.9),flash*0.25);
   vCol=flashCol*(0.55+colorWave*0.12)*armGlow;
   vBr=aBright*tw*revealFade*armGlow;
   vSz=sz;
   gl_PointSize=sz;
   gl_Position=projectionMatrix*mv;
 }`;
+
 const sFrag=`
 varying vec3  vCol;
 varying float vBr;
@@ -212,12 +145,10 @@ void main(){
   }
   float a=(core+inner+halo+spike)*vBr;
   a*=1.0-smoothstep(9000.0,26000.0,vDist);
-  // gently warm only the very center of the brightest sprites instead of washing the whole star white
   vec3 col=vCol+core*vCol*0.35;
   gl_FragColor=vec4(col,a);
 }`;
 
-// ── Nebula ──
 const nVert=`
 attribute float aSize;
 attribute vec3  aColor;
@@ -231,14 +162,14 @@ void main(){
   float nr=length(p.xz);
   float nSwirl=uTime*0.015*(1.0/(1.0+nr*0.00008));
   float ncs=cos(nSwirl),nss=sin(nSwirl);
-  p.xz=vec2(p.x*ncs-p.z*nss, p.x*nss+p.z*ncs);
+  p.xz=vec2(p.x*ncs-p.z*nss,p.x*nss+p.z*ncs);
   p.y+=sin(uTime*0.032+aPhase)*20.0;
   p.x+=cos(uTime*0.025+aPhase*1.2)*14.0;
   vec4 mv=modelViewMatrix*vec4(p,1.0);
   float sz=aSize*(720.0/max(-mv.z,1.0));
   gl_PointSize=clamp(sz,8.0,500.0);
-  float breathe=0.55+0.45*sin(uTime*0.055+aPhase*0.7+length(position)*0.0008); // dramatic breathing
-  vCol=aColor; vAlpha=aAlpha*breathe;
+  float breathe=0.55+0.45*sin(uTime*0.055+aPhase*0.7+length(position)*0.0008);
+  vCol=aColor;vAlpha=aAlpha*breathe;
   gl_Position=projectionMatrix*mv;
 }`;
 const nFrag=`
@@ -252,7 +183,6 @@ void main(){
   gl_FragColor=vec4(vCol,a);
 }`;
 
-// ── Dust ──
 const dVert=`
 attribute float aSize;
 attribute float aAlpha;
@@ -276,34 +206,22 @@ void main(){
   float d=length(uv);
   if(d>0.5) discard;
   float a=smoothstep(0.5,0.0,d)*vAlpha;
-  // Hard cap so overlapping sprites can never stack into a solid black mass
   a=min(a,0.16);
   gl_FragColor=vec4(0.045,0.035,0.05,a);
 }`;
 
-// Core glow is handled entirely by the 2D bloom post-pass over the dense nucleus stars.
-
-// ══════════════════════════════════════════════════════
-//  TEMPERATURE → RGB
-// ══════════════════════════════════════════════════════
 function tRGB(k){
-  const t=k/100;
-  let r,g,b;
+  const t=k/100;let r,g,b;
   if(t<=66){r=255;g=clamp(99.47*Math.log(t)-161.12,0,255);}
   else{r=clamp(329.7*Math.pow(t-60,-0.133),0,255);g=clamp(288.1*Math.pow(t-60,-0.0755),0,255);}
   b=t>=66?255:t<=19?0:clamp(138.5*Math.log(t-10)-305.04,0,255);
   return [r/255,g/255,b/255];
 }
 
-// ══════════════════════════════════════════════════════
-//  ANDROMEDA-INSPIRED PALETTE  (interpolated, never monochrome)
-// ══════════════════════════════════════════════════════
 function mixCol(c1,c2,t){return [lerp(c1[0],c2[0],t),lerp(c1[1],c2[1],t),lerp(c1[2],c2[2],t)];}
 function jitterCol(c,amt=0.035){
   return [clamp(c[0]+rand(-amt,amt),0,1),clamp(c[1]+rand(-amt,amt),0,1),clamp(c[2]+rand(-amt,amt),0,1)];
 }
-// pick two random swatches from a palette and blend between them, then add a tiny
-// per-star "color-temperature" jitter so no two adjacent stars are ever identical
 function palettePick(colors,jitterAmt=0.03){
   const c0=colors[Math.floor(Math.random()*colors.length)];
   const c1=colors[Math.floor(Math.random()*colors.length)];
@@ -313,21 +231,18 @@ const RED_GIANT=[1.0,0.34,0.16];
 function withRedGiants(colors,jitterAmt,chance){
   return Math.random()<chance?jitterCol(RED_GIANT,0.05):palettePick(colors,jitterAmt);
 }
-const PAL_NUCLEUS=[[1.0,1.0,1.0],[0.95,0.95,1.0],[0.85,0.85,1.0],[1.0,0.98,0.90],[0.90,0.90,1.0]]; // white core
-const PAL_BULGE  =[[1.0,0.55,0.85],[0.95,0.45,0.75],[1.0,0.65,0.90],[0.90,0.40,0.80]]; // hot pink / magenta
-const PAL_HALO_BLUE=[[0.05,0.03,0.18],[0.08,0.04,0.22],[0.04,0.02,0.14]]; // very dark blue-purple
-const PAL_HALO_STAR=[[0.80,0.70,1.0],[0.90,0.60,0.85]]; // lavender + pink old stars
-const PAL_ARM_INNER=[[1.0,0.50,0.80],[0.95,0.40,0.75],[1.0,0.60,0.88]]; // hot pink/magenta near bulge
-const PAL_ARM_MID  =[[0.85,0.35,0.95],[0.70,0.25,1.0],[0.90,0.55,1.0]]; // pink-purple transition
-const PAL_ARM_BLUE =[[0.25,0.35,1.0],[0.35,0.55,1.0],[0.20,0.50,0.95]]; // blue outer arms like reference
-const PAL_ARM_OLD  =[[0.95,0.60,0.80],[1.0,0.50,0.70]]; // pink-magenta older pockets
-const PAL_CLUSTER  =[[0.50,0.60,1.0],[0.70,0.80,1.0],[0.90,0.90,1.0]]; // bright blue/white clusters
-const PAL_HAZE     =[[0.20,0.25,0.80],[0.35,0.45,0.90],[0.15,0.20,0.65]]; // blue outer haze like reference
 
-// ══════════════════════════════════════════════════════
-//  BUILD GALAXY — 520 000 stars
-// ══════════════════════════════════════════════════════
-const N=700000, NARMS=6, TWIST=3.20, DISKR=6500, DISKT=200, CORER=420;
+const PAL_BULGE  =[[1.0,0.55,0.85],[0.95,0.45,0.75],[1.0,0.65,0.90],[0.90,0.40,0.80]];
+const PAL_HALO_BLUE=[[0.05,0.03,0.18],[0.08,0.04,0.22],[0.04,0.02,0.14]];
+const PAL_HALO_STAR=[[0.80,0.70,1.0],[0.90,0.60,0.85]];
+const PAL_ARM_INNER=[[1.0,0.50,0.80],[0.95,0.40,0.75],[1.0,0.60,0.88]];
+const PAL_ARM_MID  =[[0.85,0.35,0.95],[0.70,0.25,1.0],[0.90,0.55,1.0]];
+const PAL_ARM_BLUE =[[0.25,0.35,1.0],[0.35,0.55,1.0],[0.20,0.50,0.95]];
+const PAL_ARM_OLD  =[[0.95,0.60,0.80],[1.0,0.50,0.70]];
+const PAL_CLUSTER  =[[0.50,0.60,1.0],[0.70,0.80,1.0],[0.90,0.90,1.0]];
+const PAL_HAZE     =[[0.20,0.25,0.80],[0.35,0.45,0.90],[0.15,0.20,0.65]];
+
+const N=700000,NARMS=6,TWIST=3.20,DISKR=6500,DISKT=200,CORER=420;
 
 function buildGalaxy(){
   const pos=new Float32Array(N*3),col=new Float32Array(N*3),
@@ -341,36 +256,24 @@ function buildGalaxy(){
     sz[i]=s;br[i]=b;tw[i]=rand(0.2,1.0);i++;
   };
 
-  // Nucleus — colored rings, no white: warm gold center -> orange -> coral -> pink -> magenta -> violet
   const CORE_COLS=[
-    [1.0,0.90,0.40],    // 0-15%: warm gold/amber
-    [1.0,0.70,0.30],    // 15-30%: orange
-    [1.0,0.50,0.45],    // 30-45%: coral
-    [1.0,0.35,0.60],    // 45-60%: pink-red
-    [1.0,0.25,0.70],    // 60-72%: hot pink
-    [0.85,0.18,0.75],   // 72-85%: magenta
-    [0.60,0.12,0.82],   // 85-100%: violet
+    [1.0,0.90,0.40],[1.0,0.70,0.30],[1.0,0.50,0.45],
+    [1.0,0.35,0.60],[1.0,0.25,0.70],[0.85,0.18,0.75],[0.60,0.12,0.82],
   ];
   for(let j=0;j<90000&&i<N;j++){
     const r=Math.pow(Math.random(),2.0)*CORER*0.85;
     const ph=Math.random()*TAU,th=Math.acos(2*Math.random()-1);
-    const br=Math.pow(1-r/(CORER*0.85),1.4)*rand(0.75,1.0);
-    const sz=rand(1.0,4.0)*(1+(1-r/CORER)*4.5);
-    // Pick color band based on radius fraction
+    const b=Math.pow(1-r/(CORER*0.85),2.0)*rand(0.28,0.52);
+    const s=rand(1.0,4.0)*(1+(1-r/CORER)*4.5);
     const rf=r/(CORER*0.85);
     const band=Math.min(Math.floor(rf*CORE_COLS.length),CORE_COLS.length-1);
     const nextBand=Math.min(band+1,CORE_COLS.length-1);
     const t=(rf*CORE_COLS.length)-band;
     const c=jitterCol(mixCol(CORE_COLS[band],CORE_COLS[nextBand],t),0.04);
-    star(r*Math.sin(th)*Math.cos(ph),r*Math.sin(th)*Math.sin(ph)*0.38,r*Math.cos(th)*0.52,c,br,sz);
+    star(r*Math.sin(th)*Math.cos(ph),r*Math.sin(th)*Math.sin(ph)*0.38,r*Math.cos(th)*0.52,c,b,s);
   }
 
-  // Bulge — magenta/pink transitioning outward to violet
-  const BULGE_COLS=[
-    [0.75,0.20,0.80],   // inner: violet-magenta
-    [1.0,0.35,0.65],    // mid: hot pink
-    [0.80,0.30,0.90],   // outer: purple-pink
-  ];
+  const BULGE_COLS=[[0.75,0.20,0.80],[1.0,0.35,0.65],[0.80,0.30,0.90]];
   for(let j=0;j<40000&&i<N;j++){
     const r=Math.pow(Math.random(),1.7)*CORER*4.2;
     const ph=Math.random()*TAU,th=Math.acos(2*Math.random()-1);
@@ -382,7 +285,6 @@ function buildGalaxy(){
          c,rand(0.08,0.65),rand(0.3,1.9));
   }
 
-  // Halo (sparse) — dark blue field sprinkled with white/yellow old stars
   for(let j=0;j<12000&&i<N;j++){
     const r=rand(CORER*4,DISKR*1.4);
     const ph=Math.random()*TAU,th=Math.acos(2*Math.random()-1);
@@ -392,16 +294,14 @@ function buildGalaxy(){
          haloCol,rand(0.02,0.10),rand(0.12,0.45));
   }
 
-  // Arms — 6 arms evenly spaced 60° apart, each spiraling in same direction
   const perArm=Math.floor((N-i-18000)/NARMS);
   for(let a=0;a<NARMS;a++){
-    const main=a<3,ph=(TAU/NARMS)*a; // 0 60 120 180 240 300 degrees
+    const main=a<3,ph=(TAU/NARMS)*a;
     const count=main?Math.floor(perArm*1.36):Math.floor(perArm*0.64);
     const maxTh=main?9.5:8.0,aScale=main?160:120;
     for(let j=0;j<count&&i<N;j++){
       const theta=Math.pow(Math.random(),0.40)*maxTh;
       const rs=aScale*Math.exp(0.190*theta);
-      // Each arm starts at ph and spirals outward with full TWIST
       const angle=ph+theta*TWIST;
       const sc=DISKR*0.055*(0.15+0.85*(theta/maxTh));
       const perp=angle+Math.PI*0.5;
@@ -410,14 +310,12 @@ function buildGalaxy(){
       const z=Math.sin(angle)*rs*0.49+Math.sin(perp)*sr*0.49+randN(5);
       const y=randN(DISKT*(0.08+0.92*(1-theta/maxTh))*0.25);
       const rf=theta/maxTh;
-      // Pink/magenta near center → purple transition → blue at tips (reference image style)
       let armCol;
-      if(rf<0.15) armCol=palettePick(PAL_ARM_INNER,0.03);       // hot pink near bulge
-      else if(rf<0.38) armCol=palettePick(PAL_ARM_MID,0.035);   // pink-purple transition
-      else if(rf<0.65) armCol=mixCol(                            // purple-blue blend zone
-        palettePick(PAL_ARM_MID,0.03),palettePick(PAL_ARM_BLUE,0.03),(rf-0.38)/0.27);
-      else armCol=palettePick(PAL_ARM_BLUE,0.025);               // blue outer tips
-      if(Math.random()<0.015) armCol=jitterCol([1.0,0.45,0.70],0.05); // bright pink highlights
+      if(rf<0.15) armCol=palettePick(PAL_ARM_INNER,0.03);
+      else if(rf<0.38) armCol=palettePick(PAL_ARM_MID,0.035);
+      else if(rf<0.65) armCol=mixCol(palettePick(PAL_ARM_MID,0.03),palettePick(PAL_ARM_BLUE,0.03),(rf-0.38)/0.27);
+      else armCol=palettePick(PAL_ARM_BLUE,0.025);
+      if(Math.random()<0.015) armCol=jitterCol([1.0,0.45,0.70],0.05);
       const b=main?rand(0.15,1.0):rand(0.07,0.50);
       const rn=Math.random();
       const s=!main?rand(0.15,0.95):rn<0.006?rand(5.5,11.0):rn<0.035?rand(2.6,5.5):rn<0.12?rand(1.2,2.6):rand(0.22,1.3);
@@ -427,7 +325,6 @@ function buildGalaxy(){
     }
   }
 
-  // Clusters — bright young blue/white open clusters along the arms
   for(let c=0;c<20&&i<N;c++){
     const a=Math.floor(Math.random()*2);
     const theta=rand(0.8,5.5),rs=56*Math.exp(0.204*theta);
@@ -441,7 +338,6 @@ function buildGalaxy(){
     }
   }
 
-  // Outer haze fill — faint, mixed old/cool population
   for(;i<N;){
     const r=rand(DISKR*0.18,DISKR*1.18),ph=Math.random()*TAU;
     star(Math.cos(ph)*r+randN(130),randN(DISKT*0.18),Math.sin(ph)*r*0.47+randN(65),
@@ -449,12 +345,12 @@ function buildGalaxy(){
   }
 
   const geo=new THREE.BufferGeometry();
-  geo.setAttribute('position',   new THREE.BufferAttribute(pos,3));
-  geo.setAttribute('aColor',     new THREE.BufferAttribute(col,3));
-  geo.setAttribute('aSize',      new THREE.BufferAttribute(sz,1));
-  geo.setAttribute('aBright',    new THREE.BufferAttribute(br,1));
-  geo.setAttribute('aTwink',     new THREE.BufferAttribute(tw,1));
-  geo.setAttribute('aArm',       new THREE.BufferAttribute(arm,1));
+  geo.setAttribute('position',  new THREE.BufferAttribute(pos,3));
+  geo.setAttribute('aColor',    new THREE.BufferAttribute(col,3));
+  geo.setAttribute('aSize',     new THREE.BufferAttribute(sz,1));
+  geo.setAttribute('aBright',   new THREE.BufferAttribute(br,1));
+  geo.setAttribute('aTwink',    new THREE.BufferAttribute(tw,1));
+  geo.setAttribute('aArm',      new THREE.BufferAttribute(arm,1));
   const mat=new THREE.ShaderMaterial({
     vertexShader:sVert,fragmentShader:sFrag,
     uniforms:{uTime:{value:0},uRot:{value:0},uReveal:{value:0}},
@@ -465,30 +361,22 @@ function buildGalaxy(){
   scene.add(pts);
   return mat;
 }
-// nucleus brightness comes from dense stars + post-process bloom
 
-// ══════════════════════════════════════════════════════
-//  NEBULAE — volumetric point clouds only
-// ══════════════════════════════════════════════════════
 function buildNebulae(){
   const cfgs=[
-    // Core: bright hot pink / magenta glow
-    {x:0,y:0,z:0,        r:320,col:[1.00,0.40,0.70],op:0.055}, // bright magenta core
-    {x:0,y:0,z:0,        r:160,col:[1.00,0.60,0.80],op:0.070}, // hot pink inner
-    {x:0,y:0,z:0,        r:580,col:[0.85,0.25,0.60],op:0.035}, // wide magenta halo
-    // Mid ring: purple transition
-    {x:0,y:0,z:0,        r:900,col:[0.55,0.15,0.80],op:0.022}, // purple ring
-    // Outer: blue nebulae along arms
-    {x:-520,y:15,z:-260, r:420,col:[0.15,0.35,0.90],op:0.038}, // blue arm cloud
-    {x:580,y:-18,z:190,  r:360,col:[0.20,0.40,0.95],op:0.042}, // blue arm cloud
-    {x:-220,y:40,z:420,  r:300,col:[0.18,0.38,0.88],op:0.034}, // blue
-    {x:290,y:-55,z:-400, r:320,col:[0.22,0.42,0.92],op:0.038}, // blue
-    {x:-720,y:-70,z:290, r:380,col:[0.12,0.28,0.85],op:0.028}, // deep blue outer
-    {x:850,y:30,z:-200,  r:240,col:[0.16,0.32,0.88],op:0.030}, // blue outer
-    {x:-380,y:-35,z:520, r:220,col:[0.25,0.45,0.95],op:0.028}, // bright blue
-    // Accent: pink spots along inner arms
-    {x:-380,y:12,z:-190, r:200,col:[1.00,0.35,0.65],op:0.028}, // pink accent
-    {x:420,y:-15,z:140,  r:180,col:[0.95,0.30,0.60],op:0.025}, // pink accent
+    {x:0,y:0,z:0,        r:320,col:[1.00,0.40,0.70],op:0.055},
+    {x:0,y:0,z:0,        r:160,col:[1.00,0.60,0.80],op:0.070},
+    {x:0,y:0,z:0,        r:580,col:[0.85,0.25,0.60],op:0.035},
+    {x:0,y:0,z:0,        r:900,col:[0.55,0.15,0.80],op:0.022},
+    {x:-520,y:15,z:-260, r:420,col:[0.15,0.35,0.90],op:0.038},
+    {x:580,y:-18,z:190,  r:360,col:[0.20,0.40,0.95],op:0.042},
+    {x:-220,y:40,z:420,  r:300,col:[0.18,0.38,0.88],op:0.034},
+    {x:290,y:-55,z:-400, r:320,col:[0.22,0.42,0.92],op:0.038},
+    {x:-720,y:-70,z:290, r:380,col:[0.12,0.28,0.85],op:0.028},
+    {x:850,y:30,z:-200,  r:240,col:[0.16,0.32,0.88],op:0.030},
+    {x:-380,y:-35,z:520, r:220,col:[0.25,0.45,0.95],op:0.028},
+    {x:-380,y:12,z:-190, r:200,col:[1.00,0.35,0.65],op:0.028},
+    {x:420,y:-15,z:140,  r:180,col:[0.95,0.30,0.60],op:0.025},
   ];
   const total=3200;
   const pos=new Float32Array(total*3),ns=new Float32Array(total),
@@ -504,7 +392,7 @@ function buildNebulae(){
       pos[ni*3]=c.x+px*st;pos[ni*3+1]=c.y+py*st*0.38;pos[ni*3+2]=c.z+pz*st*0.58;
       ns[ni]=rand(45,175);
       const f=1.0-Math.pow(pr,0.75);
-      const jc=jitterCol(c.col,0.05); // per-particle jitter — no nebula is a single flat color
+      const jc=jitterCol(c.col,0.05);
       nc[ni*3]=jc[0];nc[ni*3+1]=jc[1];nc[ni*3+2]=jc[2];
       na[ni]=c.op*f*rand(0.4,1.6);nph[ni]=rand(0,TAU);ni++;
     }
@@ -521,22 +409,13 @@ function buildNebulae(){
     blending:THREE.AdditiveBlending,depthWrite:false,transparent:true
   });
   const pts=new THREE.Points(geo,mat);
-  pts.rotation.x=0.19;
-  scene.add(pts);
-  return mat;
+  pts.rotation.x=0.19;scene.add(pts);return mat;
 }
 
-// ══════════════════════════════════════════════════════
-//  DUST LANES
-// ══════════════════════════════════════════════════════
 function buildDust(){
   const ND=52000;
   const pos=new Float32Array(ND*3),ds=new Float32Array(ND),
         da=new Float32Array(ND),dp=new Float32Array(ND);
-  // Dust must trace the spiral lanes WITHOUT ever covering the bright nucleus.
-  // CORE_CLEAR defines a hard, generous safety radius around the center —
-  // any point that would fall inside it is simply skipped (left fully
-  // transparent / invisible) instead of being drawn near-black over the core.
   const CORE_CLEAR=CORER*1.6;
   for(let i=0;i<ND;i++){
     const a=Math.floor(Math.random()*2),theta=Math.pow(Math.random(),0.45)*5.6;
@@ -546,13 +425,10 @@ function buildDust(){
     const y=randN(DISKT*0.15);
     const z=Math.sin(angle)*r*0.49+randN(sc*0.26);
     const distFromCore=Math.sqrt(x*x+(z/0.49)*(z/0.49));
-    if(distFromCore<CORE_CLEAR) continue; // leave this slot empty/invisible — never draw dust over the nucleus
+    if(distFromCore<CORE_CLEAR) continue;
     pos[i*3]=x;pos[i*3+1]=y;pos[i*3+2]=z;
-    // Soft fade-in just outside the clear zone so the edge isn't a hard ring
     const edge=clamp((distFromCore-CORE_CLEAR)/(CORE_CLEAR*0.5),0,1);
-    ds[i]=rand(14,48);
-    da[i]=rand(0.015,0.085)*edge;
-    dp[i]=rand(0,TAU);
+    ds[i]=rand(14,48);da[i]=rand(0.015,0.085)*edge;dp[i]=rand(0,TAU);
   }
   const geo=new THREE.BufferGeometry();
   geo.setAttribute('position',new THREE.BufferAttribute(pos,3));
@@ -568,9 +444,6 @@ function buildDust(){
   pts.rotation.x=0.19;scene.add(pts);return mat;
 }
 
-// ══════════════════════════════════════════════════════
-//  BACKGROUND FIELD
-// ══════════════════════════════════════════════════════
 function buildField(){
   const NF=4800;
   const pos=new Float32Array(NF*3),fc=new Float32Array(NF*3),
@@ -580,7 +453,7 @@ function buildField(){
     const th=Math.acos(2*Math.random()-1),ph=Math.random()*TAU,r=rand(11000,38000);
     pos[i*3]=r*Math.sin(th)*Math.cos(ph);pos[i*3+1]=r*Math.sin(th)*Math.sin(ph);pos[i*3+2]=r*Math.cos(th);
     const[rr,g,b]=tRGB(rand(2500,36000));fc[i*3]=rr;fc[i*3+1]=g;fc[i*3+2]=b;
-    fs[i]=rand(0.28,1.7);fb[i]=rand(0.07,0.60);ft[i]=rand(0.18,1.0);
+    fs[i]=rand(0.28,1.7);fb[i]=rand(0.07,0.60);ft[i]=rand(0.18,1.0);fa[i]=0;
   }
   const geo=new THREE.BufferGeometry();
   geo.setAttribute('position',new THREE.BufferAttribute(pos,3));
@@ -589,24 +462,22 @@ function buildField(){
   geo.setAttribute('aBright', new THREE.BufferAttribute(fb,1));
   geo.setAttribute('aTwink',  new THREE.BufferAttribute(ft,1));
   geo.setAttribute('aArm',    new THREE.BufferAttribute(fa,1));
+  // uReveal=-1 signals field stars: always fully visible, skip reveal fade
   const mat=new THREE.ShaderMaterial({
     vertexShader:sVert,fragmentShader:sFrag,
-    uniforms:{uTime:{value:0},uRot:{value:0}},
+    uniforms:{uTime:{value:0},uRot:{value:0},uReveal:{value:1.0}},
     blending:THREE.AdditiveBlending,depthWrite:false,transparent:true
   });
   scene.add(new THREE.Points(geo,mat));
   return mat;
 }
 
-// ══════════════════════════════════════════════════════
-//  COMETS
-// ══════════════════════════════════════════════════════
 const comets=[];
 function spawnComet(fast){
-  const a=Math.random()*TAU,r=rand(600,2300),N=fast?22:58;
-  const pts=new Float32Array(N*3);
+  const a=Math.random()*TAU,r=rand(600,2300),Np=fast?22:58;
+  const pts=new Float32Array(Np*3);
   const sp=new THREE.Vector3(Math.cos(a)*r,randN(110),Math.sin(a)*r*0.49);
-  for(let i=0;i<N;i++){pts[i*3]=sp.x;pts[i*3+1]=sp.y;pts[i*3+2]=sp.z;}
+  for(let i=0;i<Np;i++){pts[i*3]=sp.x;pts[i*3+1]=sp.y;pts[i*3+2]=sp.z;}
   const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.BufferAttribute(pts,3));
   const mat=new THREE.LineBasicMaterial({color:fast?0xffffff:0xa8d0ff,transparent:true,opacity:fast?0.85:0.6,blending:THREE.AdditiveBlending});
   const l=new THREE.Line(geo,mat);scene.add(l);
@@ -615,8 +486,8 @@ function spawnComet(fast){
     life:1,fast,decay:fast?1.5:0.36,pts});
 }
 function updateComets(dt){
-  if(Math.random()<0.009&&comets.length<9)spawnComet(false);     // slow comets
-  if(Math.random()<0.006&&comets.length<12)spawnComet(true);     // quick shooting stars
+  if(Math.random()<0.009&&comets.length<9) spawnComet(false);
+  if(Math.random()<0.006&&comets.length<12) spawnComet(true);
   for(let i=comets.length-1;i>=0;i--){
     const c=comets[i];c.life-=dt*c.decay;
     if(c.life<=0){scene.remove(c.l);comets.splice(i,1);continue;}
@@ -629,9 +500,6 @@ function updateComets(dt){
   }
 }
 
-// ══════════════════════════════════════════════════════
-//  CAMERA
-// ══════════════════════════════════════════════════════
 const cam={
   theta:0.14,phi:0.20,radius:1800,
   tTheta:0.14,tPhi:0.20,tRadius:1800,
@@ -660,7 +528,6 @@ function updateCam(dt){
   camPos();
 }
 
-// ── Input ──
 let drag=false,lastM={x:0,y:0};
 const el=renderer.domElement;
 el.addEventListener('mousedown',e=>{drag=true;lastM={x:e.clientX,y:e.clientY};cam.auto=false;});
@@ -686,24 +553,15 @@ el.addEventListener('touchmove',e=>{
 },{passive:false});
 el.addEventListener('touchend',()=>drag=false,{passive:true});
 
-// ══════════════════════════════════════════════════════
-//  POST-PROCESS  (Bloom + God Rays + Grain + Vignette + CA)
-// ══════════════════════════════════════════════════════
 function doPost(t){
   const W=post.width,H=post.height,hw=off.width,hh=off.height;
   ctx.clearRect(0,0,W,H);
-
-  // Sample 3D canvas at half res
   offCtx.clearRect(0,0,hw,hh);
   offCtx.drawImage(renderer.domElement,0,0,hw,hh);
-
-  // Bright-pass: crush everything below ~mid brightness so bloom only catches real highlights
   brightCtx.clearRect(0,0,hw,hh);
   brightCtx.filter='contrast(280%) brightness(42%)';
   brightCtx.drawImage(off,0,0);
   brightCtx.filter='none';
-
-  // Bloom — 4 passes screen blend, sourced from the bright-pass only
   ctx.save();
   ctx.globalCompositeOperation='screen';
   ctx.filter='blur(5px) brightness(1.3)';ctx.globalAlpha=0.42;ctx.drawImage(bright,0,0,W,H);
@@ -711,14 +569,10 @@ function doPost(t){
   ctx.filter='blur(30px) brightness(1.9)';ctx.globalAlpha=0.16;ctx.drawImage(bright,0,0,W,H);
   ctx.filter='blur(62px) brightness(2.6)';ctx.globalAlpha=0.10;ctx.drawImage(bright,0,0,W,H);
   ctx.restore();
-
-  // God rays + dedicated nuclear 2D glow (replaces removed 3D core geometry)
   const cv=new THREE.Vector3(0,0,0).project(camera);
   const cx=(cv.x*0.5+0.5)*W,cy=(-cv.y*0.5+0.5)*H;
   if(cv.z<1.0&&cx>-W*0.6&&cx<W*1.6){
-    const pulse=0.5+0.5*Math.sin(t*0.12); // slow, gentle nuclear breathing
-
-    // Layer 1 — wide blue outer glow (like reference image blue ring)
+    const pulse=0.5+0.5*Math.sin(t*0.12);
     const gr1=ctx.createRadialGradient(cx,cy,0,cx,cy,Math.sqrt(W*W+H*H)*0.90);
     const a0=0.10+pulse*0.05;
     gr1.addColorStop(0,`rgba(255,180,220,${a0})`);
@@ -727,8 +581,6 @@ function doPost(t){
     gr1.addColorStop(0.50,`rgba(30,50,180,${a0*0.12})`);
     gr1.addColorStop(1,'rgba(0,0,0,0)');
     ctx.save();ctx.globalCompositeOperation='screen';ctx.fillStyle=gr1;ctx.fillRect(0,0,W,H);ctx.restore();
-
-    // Layer 2 — mid magenta/pink ring
     const nR=Math.min(W,H)*0.18;
     const gr2=ctx.createRadialGradient(cx,cy,0,cx,cy,nR);
     const b0=0.72+pulse*0.22;
@@ -739,8 +591,6 @@ function doPost(t){
     gr2.addColorStop(0.70,`rgba(80,30,160,${b0*0.10})`);
     gr2.addColorStop(1,'rgba(0,0,0,0)');
     ctx.save();ctx.globalCompositeOperation='screen';ctx.fillStyle=gr2;ctx.fillRect(0,0,W,H);ctx.restore();
-
-    // Layer 3 — tiny bright white hotspot center
     const iR=Math.min(W,H)*0.038;
     const gr3=ctx.createRadialGradient(cx,cy,0,cx,cy,iR);
     const c0=0.95+pulse*0.05;
@@ -749,18 +599,12 @@ function doPost(t){
     gr3.addColorStop(1,'rgba(0,0,0,0)');
     ctx.save();ctx.globalCompositeOperation='screen';ctx.fillStyle=gr3;ctx.fillRect(0,0,W,H);ctx.restore();
   }
-
-  // Film grain
   const gd=ctx.createImageData(W,H);const g=gd.data;
   for(let i=0;i<g.length;i+=4){const v=(Math.random()-0.5)*20;g[i]=v;g[i+1]=v;g[i+2]=v;g[i+3]=16;}
   ctx.save();ctx.globalCompositeOperation='overlay';ctx.putImageData(gd,0,0);ctx.restore();
-
-  // Vignette
   const vig=ctx.createRadialGradient(W/2,H/2,H*0.22,W/2,H/2,H*0.88);
   vig.addColorStop(0,'rgba(0,0,0,0)');vig.addColorStop(0.55,'rgba(0,0,0,0)');vig.addColorStop(1,'rgba(0,0,0,0.75)');
   ctx.save();ctx.globalCompositeOperation='multiply';ctx.fillStyle=vig;ctx.fillRect(0,0,W,H);ctx.restore();
-
-  // Chromatic aberration — edge tint
   ctx.save();ctx.globalCompositeOperation='screen';
   const ca=ctx.createLinearGradient(0,0,W,0);
   ca.addColorStop(0,'rgba(255,0,0,0.035)');ca.addColorStop(0.12,'rgba(0,0,0,0)');
@@ -768,15 +612,9 @@ function doPost(t){
   ctx.fillStyle=ca;ctx.fillRect(0,0,W,H);ctx.restore();
 }
 
-// ══════════════════════════════════════════════════════
-//  LIGHTS
-// ══════════════════════════════════════════════════════
 const coreLt=new THREE.PointLight(0xff60b0,5,4800,1.20);scene.add(coreLt);
 scene.add(new THREE.AmbientLight(0x180828,0.9));
 
-// ══════════════════════════════════════════════════════
-//  BUILD & RUN
-// ══════════════════════════════════════════════════════
 const galMat=buildGalaxy();
 const nebMat=buildNebulae();
 const dustMat=buildDust();
@@ -784,9 +622,8 @@ const fieldMat=buildField();
 
 camPos();
 
-// Fade veil out + start reveal animation
 let revealStart=null;
-const REVEAL_DUR=5000; // 5 seconds total formation
+const REVEAL_DUR=5000;
 setTimeout(()=>{
   const veil=document.getElementById('veil');
   veil.style.opacity='0';
@@ -795,9 +632,8 @@ setTimeout(()=>{
 },600);
 
 let lastT=performance.now(),totalT=0,galRot=0;
-// Intro: camera starts far away and zooms in
-cam.radius=5000; cam.tRadius=5000;
-const INTRO_ZOOM_DUR=5.5; // seconds to zoom to normal view
+cam.radius=5000;cam.tRadius=5000;
+const INTRO_ZOOM_DUR=5.5;
 let introZoomDone=false;
 
 function loop(now){
@@ -805,35 +641,26 @@ function loop(now){
   const dt=Math.min((now-lastT)/1000,0.05);
   lastT=now;totalT+=dt;
   galRot+=0.000025*dt*60;
-
-  // Intro zoom: smoothly pull camera from far to close
   if(!introZoomDone){
     const t=clamp(totalT/INTRO_ZOOM_DUR,0,1);
-    const ease=t<0.5?2*t*t:1-Math.pow(-2*t+2,2)/2; // ease in-out quad
+    const ease=t<0.5?2*t*t:1-Math.pow(-2*t+2,2)/2;
     cam.tRadius=lerp(5000,1800,ease);
     cam.tPhi=lerp(0.55,0.32,ease);
     if(t>=1){introZoomDone=true;cam.auto=true;}
   }
-
-  // Reveal animation: galaxy tentacles unfurl from center outward
   if(revealStart!==null){
     const elapsed=now-revealStart;
     const revT=clamp(elapsed/REVEAL_DUR,0,1);
     galMat.uniforms.uReveal.value=revT;
   }
-
-  galMat.uniforms.uTime.value=totalT;galMat.uniforms.uRot.value=galRot;
-  // Animate nebula opacity — slow color breathing across the galaxy
-  const nebPulse=0.5+0.5*Math.sin(totalT*0.08);
+  galMat.uniforms.uTime.value=totalT;
+  galMat.uniforms.uRot.value=galRot;
   nebMat.uniforms.uTime.value=totalT;
   dustMat.uniforms.uTime.value=totalT;
   fieldMat.uniforms.uTime.value=totalT;
-
-  // Core light pulse + color shift — purple breathing
   const pulse=0.5+0.5*Math.sin(totalT*0.12);
   coreLt.intensity=3+pulse*1.5;
-  coreLt.color.setHSL(0.92-pulse*0.08,0.95,0.62+pulse*0.16); // pink -> magenta pulse
-
+  coreLt.color.setHSL(0.92-pulse*0.08,0.95,0.62+pulse*0.16);
   updateComets(dt);
   updateCam(dt);
   renderer.render(scene,camera);
@@ -847,36 +674,8 @@ window.addEventListener('resize',()=>{
   renderer.setSize(innerWidth,innerHeight);
   post.width=innerWidth;post.height=innerHeight;
   off.width=Math.floor(innerWidth*0.45);off.height=Math.floor(innerHeight*0.45);
+  bright.width=off.width;bright.height=off.height;
 });
-</script>
-<script>
-(function(){
-  const carta=document.getElementById('carta');
-  if(!carta) return;
-  const closeBtn=carta.querySelector('.close');
-  function openCarta(){
-    carta.classList.add('show');
-    carta.setAttribute('aria-hidden','false');
-    document.body.style.cursor='auto';
-  }
-  function closeCarta(){
-    carta.classList.remove('show');
-    carta.setAttribute('aria-hidden','true');
-    document.body.style.cursor='none';
-  }
-  closeBtn.addEventListener('click',closeCarta);
-  // Toggle with C key
-  window.addEventListener('keydown',e=>{
-    if(e.key && e.key.toLowerCase()==='c'){
-      if(carta.classList.contains('show')) closeCarta(); else openCarta();
-    }
-  });
-  // Optional: open carta once intro reveal completes (after ~6s)
-  setTimeout(()=>{
-    // uncomment to auto-open the carta after the reveal
-    // openCarta();
-  },6000);
-})();
 </script>
 </body>
 </html>
