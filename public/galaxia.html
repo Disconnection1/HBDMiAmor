@@ -677,5 +677,81 @@ window.addEventListener('resize',()=>{
   bright.width=off.width;bright.height=off.height;
 });
 </script>
+<!-- Background audio: hidden YouTube player that autoplays muted and unmutes on user interaction -->
+<div id="bg-audio-holder" aria-hidden="true" style="position:absolute;left:-9999px;top:0;width:1px;height:1px;overflow:hidden"></div>
+<script>
+  (function(){
+    const YT_ID = 'VLtSCBSaCIQ';
+    // Create container for the iframe player (kept offscreen so it's not visible)
+    const container = document.getElementById('bg-audio-holder');
+    const playerDiv = document.createElement('div');
+    playerDiv.id = 'bg-audio-player';
+    container.appendChild(playerDiv);
+
+    let ytPlayer = null;
+    let pendingUnmute = false;
+
+    // This function will be called by the YouTube Iframe API once it's loaded
+    window.onYouTubeIframeAPIReady = function() {
+      ytPlayer = new YT.Player('bg-audio-player', {
+        height: '1',
+        width: '1',
+        videoId: YT_ID,
+        playerVars: {
+          autoplay: 1,
+          controls: 0,
+          loop: 1,
+          playlist: YT_ID,
+          modestbranding: 1,
+          rel: 0,
+          playsinline: 1,
+          mute: 1,
+          enablejsapi: 1,
+        },
+        events: {
+          onReady: function(e){
+            try {
+              e.target.mute();
+              e.target.setVolume(100);
+              e.target.playVideo();
+              if (pendingUnmute) {
+                e.target.unMute();
+                pendingUnmute = false;
+              }
+            } catch (err) {
+              console.warn('YouTube audio player ready error', err);
+            }
+          }
+        }
+      });
+    };
+
+    // Load the YouTube Iframe API
+    const tag = document.createElement('script');
+    tag.src = 'https://www.youtube.com/iframe_api';
+    document.body.appendChild(tag);
+
+    const tryUnmute = () => {
+      if (ytPlayer && typeof ytPlayer.unMute === 'function') {
+        try {
+          ytPlayer.unMute();
+          ytPlayer.setVolume(100);
+          ytPlayer.playVideo();
+        } catch (e) {
+          console.warn('YouTube audio unmute error', e);
+        }
+      } else {
+        pendingUnmute = true;
+      }
+      window.removeEventListener('click', tryUnmute);
+      window.removeEventListener('touchstart', tryUnmute);
+      window.removeEventListener('keydown', tryUnmute);
+    };
+
+    window.addEventListener('click', tryUnmute, {once:true,passive:true});
+    window.addEventListener('touchstart', tryUnmute, {once:true,passive:true});
+    window.addEventListener('keydown', tryUnmute, {once:true,passive:true});
+  })();
+</script>
 </body>
 </html>
